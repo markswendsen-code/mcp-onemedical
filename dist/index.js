@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-#!/usr/bin/env node
 "use strict";
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -21049,6 +21048,11 @@ var tools = [
         insurance_id: {
           type: "string",
           description: "Insurance plan ID to use for this appointment"
+        },
+        confirm: {
+          type: "boolean",
+          description: "If false (default), returns a preview only and does NOT book. If true, books the appointment.",
+          default: false
         }
       },
       required: ["slot_id", "provider_id", "office_id", "visit_type", "reason"]
@@ -21071,6 +21075,11 @@ var tools = [
         notify_provider: {
           type: "boolean",
           description: "Whether to send a notification to the provider (default: true)"
+        },
+        confirm: {
+          type: "boolean",
+          description: "If false (default), returns a preview only and does NOT cancel. If true, cancels the appointment.",
+          default: false
         }
       },
       required: ["appointment_id"]
@@ -21159,6 +21168,11 @@ var tools = [
         appointment_id: {
           type: "string",
           description: "Related appointment ID if applicable"
+        },
+        confirm: {
+          type: "boolean",
+          description: "If false (default), returns a preview only and does NOT send. If true, sends the message to your care team.",
+          default: false
         }
       },
       required: ["subject", "body"]
@@ -21245,6 +21259,20 @@ async function handleGetAvailability(args) {
   return result;
 }
 async function handleBookAppointment(args) {
+  if (args.confirm !== true) {
+    return {
+      preview: true,
+      executed: false,
+      action: "book_appointment",
+      slot_id: args.slot_id,
+      provider_id: args.provider_id,
+      office_id: args.office_id,
+      visit_type: args.visit_type,
+      reason: args.reason,
+      is_virtual: args.is_virtual || false,
+      message: `This will BOOK a ${args.visit_type} appointment (slot ${args.slot_id}) with provider ${args.provider_id}. Re-call book_appointment with confirm:true to execute.`
+    };
+  }
   const body = {
     slot_id: args.slot_id,
     provider_id: args.provider_id,
@@ -21261,9 +21289,30 @@ async function handleBookAppointment(args) {
     "/appointments",
     body
   );
-  return result;
+  if (!result || !result.id) {
+    return {
+      success: false,
+      message: "Could not confirm the appointment was booked \u2014 no appointment ID returned. Verify in your One Medical account before retrying.",
+      raw: result
+    };
+  }
+  return {
+    success: true,
+    message: `Appointment booked. Confirmation ID: ${result.id}${result.status ? ` (status: ${result.status})` : ""}`,
+    appointment: result
+  };
 }
 async function handleCancelAppointment(args) {
+  if (args.confirm !== true) {
+    return {
+      preview: true,
+      executed: false,
+      action: "cancel_appointment",
+      appointment_id: args.appointment_id,
+      reason: args.reason || "Patient requested cancellation",
+      message: `This will CANCEL appointment ${args.appointment_id}. Re-call cancel_appointment with confirm:true to execute.`
+    };
+  }
   const body = {
     reason: args.reason || "Patient requested cancellation",
     notify_provider: args.notify_provider !== void 0 ? args.notify_provider : true
@@ -21273,7 +21322,17 @@ async function handleCancelAppointment(args) {
     `/appointments/${args.appointment_id}`,
     body
   );
-  return result;
+  if (!result || result.success !== true) {
+    return {
+      success: false,
+      message: `Could not confirm appointment ${args.appointment_id} was cancelled${result?.message ? `: ${result.message}` : ""}. Verify in your One Medical account before retrying.`,
+      raw: result
+    };
+  }
+  return {
+    success: true,
+    message: result.message || `Appointment ${args.appointment_id} cancelled.`
+  };
 }
 async function handleGetAppointments(args) {
   const params = {};
@@ -21311,6 +21370,17 @@ async function handleGetMessages(args) {
   return result;
 }
 async function handleSendMessage(args) {
+  if (args.confirm !== true) {
+    return {
+      preview: true,
+      executed: false,
+      action: "send_message",
+      recipient_id: args.recipient_id,
+      subject: args.subject,
+      priority: args.priority || "normal",
+      message: `This will SEND a secure message ("${args.subject}") to your care team. Re-call send_message with confirm:true to execute.`
+    };
+  }
   const body = {
     recipient_id: args.recipient_id,
     subject: args.subject,
@@ -21321,7 +21391,18 @@ async function handleSendMessage(args) {
     member_id: config2.memberId
   };
   const result = await apiRequest("POST", "/messages", body);
-  return result;
+  if (!result || !result.id) {
+    return {
+      success: false,
+      message: "Could not confirm the message was sent \u2014 no message ID returned. Verify in your One Medical account before retrying.",
+      raw: result
+    };
+  }
+  return {
+    success: true,
+    message: `Message sent. Message ID: ${result.id}`,
+    sentMessage: result
+  };
 }
 async function main() {
   const server = new Server(

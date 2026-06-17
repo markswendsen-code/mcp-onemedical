@@ -1,6 +1,6 @@
 {
   "name": "@striderlabs/mcp-onemedical",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "MCP connector for One Medical healthcare services",
   "main": "dist/index.js",
   "bin": {
@@ -11,7 +11,11 @@
     "dev": "node esbuild.config.js --watch",
     "prepublish": "npm run build"
   },
-  "keywords": ["mcp", "onemedical", "healthcare"],
+  "keywords": [
+    "mcp",
+    "onemedical",
+    "healthcare"
+  ],
   "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0"
